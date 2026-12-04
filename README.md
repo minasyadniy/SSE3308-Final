@@ -1,8 +1,15 @@
 # TaskBloom 🌱
 
-**Small steps, big progress.**
+**FINAL ASSIGNMENT: STUDENT TASK WEB APP**
 
-Developed for **SSE3308 — Web Application Development, Universiti Putra Malaysia.**
+**SSE3308: WEB APPLICATION DEVELOPMENT**
+
+**LECTURER: DR. ZAINAL BIN ABDUL KAHAR**
+
+**NAME: SYAHMINA SYADNIY BINTI JOHANI**
+
+**MATRIC NUMBER: 224683**
+
 
 ## Project Overview
 
