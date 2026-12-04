@@ -1,4 +1,3 @@
-
 import {
   useState,
   useEffect,
@@ -8,15 +7,14 @@ import {
 
 import { supabase } from "../supabase";
 
-// Read records in batches to avoid Supabase's row limit.
-async function readRecords(table, columns, userId) {
+async function readRecords(table, userId) {
   const records = [];
   const pageSize = 500;
 
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
       .from(table)
-      .select(columns)
+      .select("*")
       .eq("user_id", userId)
       .order("id")
       .range(offset, offset + pageSize - 1);
@@ -34,176 +32,130 @@ async function readRecords(table, columns, userId) {
 export default function useTasks(userId) {
   const [tasks, setTasks] = useState([]);
   const [history, setHistory] = useState([]);
+  const [subjects, setSubjects] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  
+
   const [realtimeStatus, setRealtimeStatus] =
-      useState("CONNECTING");
+    useState("CONNECTING");
 
   const requestId = useRef(0);
   const mutationLock = useRef(false);
 
-  // ========================================
-  // 1. READ TASKS AND COMPLETION HISTORY
-  // ========================================
-
   const refresh = useCallback(async () => {
-    const currentRequest = ++requestId.current;
+    const current = ++requestId.current;
 
     try {
-      const [taskRecords, completionRecords] =
+      const [taskData, historyData, subjectData] =
         await Promise.all([
-          readRecords(
-            "tasks",
-            "*",
-            userId
-          ),
-
-          readRecords(
-            "task_completion_events",
-            "id, task_id, completed_at",
-            userId
-          ),
+          readRecords("tasks", userId),
+          readRecords("task_completion_events", userId),
+          readRecords("subjects", userId),
         ]);
 
-      if (currentRequest !== requestId.current) {
-        return;
-      }
+      if (current !== requestId.current) return;
 
-      taskRecords.sort(
-        (a, b) =>
-          new Date(b.created_at) -
-          new Date(a.created_at)
+      taskData.sort(
+        (a, b) => new Date(b.created_at) - new Date(a.created_at)
       );
 
-      setTasks(taskRecords);
-      setHistory(completionRecords);
+      subjectData.sort(
+        (a, b) => a.name.localeCompare(b.name)
+      );
+
+      setTasks(taskData);
+      setHistory(historyData);
+      setSubjects(subjectData);
       setError("");
 
     } catch (err) {
-      if (currentRequest === requestId.current) {
-        setError(
-          err.message || "Unable to load tasks."
-        );
+      if (current === requestId.current) {
+        setError(err.message || "Unable to load workspace.");
       }
     } finally {
-      if (currentRequest === requestId.current) {
+      if (current === requestId.current) {
         setLoading(false);
       }
     }
   }, [userId]);
 
-  
-useEffect(() => {
-  let channel = null;
-  let disposed = false;
-  let refreshTimer = null;
+  useEffect(() => {
+    let channel;
+    let disposed = false;
+    let timer;
 
-  // Initial database fetch
-  void refresh();
+    void refresh();
 
-  // Combine closely spaced database notifications
-  function handleChange() {
-    if (disposed) return;
-
-    clearTimeout(refreshTimer);
-
-    refreshTimer = setTimeout(() => {
-      if (!disposed) {
-        void refresh();
-      }
-    }, 100);
-  }
-
-  async function connectRealtime() {
-    try {
-      // Use the current authenticated session
-      await supabase.realtime.setAuth();
-
+    function handleChange() {
       if (disposed) return;
 
-      channel = supabase
-        .channel(`tasks:${userId}`, {
-          config: {
-            private: true,
-          },
-        })
+      clearTimeout(timer);
 
-        .on(
-          "broadcast",
-          {
-            event: "tasks_changed",
-          },
-          () => {
-            console.log("Task change received.");
-            handleChange();
-          }
-        )
+      timer = setTimeout(() => {
+        if (!disposed) void refresh();
+      }, 100);
+    }
 
+    async function connect() {
+      try {
+        await supabase.realtime.setAuth();
 
-        .subscribe((status, err) => {
-          if (disposed) return;
-          setRealtimeStatus(status);
+        if (disposed) return;
 
-          console.log("Realtime status:", status);
+        channel = supabase
+          .channel(`tasks:${userId}`, {
+            config: { private: true },
+          })
+          .on(
+            "broadcast",
+            { event: "tasks_changed" },
+            handleChange
+          )
+          .subscribe(status => {
+            if (disposed) return;
 
-          if (status === "SUBSCRIBED") {
-            console.log("TaskBloom Realtime connected.");
+            setRealtimeStatus(status);
 
-            // Catch any changes missed while connecting
-            handleChange();
-          }
+            if (status === "SUBSCRIBED") {
+              handleChange();
+            }
+          });
 
-          if (
-            status === "CHANNEL_ERROR" ||
-            status === "TIMED_OUT"
-          ) {
-            console.warn("Realtime connection issue:", err);
-          }
-        });
-
-    } catch (err) {
-      if (!disposed) {
-         setRealtimeStatus("CHANNEL_ERROR");
-        console.error("Realtime setup failed:", err);
+      } catch (err) {
+        if (!disposed) {
+          console.error(err);
+          setRealtimeStatus("CHANNEL_ERROR");
+        }
       }
     }
-  }
 
-  void connectRealtime();
+    void connect();
 
-  // Refresh when returning to the browser
-  window.addEventListener("focus", handleChange);
-  window.addEventListener("online", handleChange);
+    window.addEventListener("focus", handleChange);
+    window.addEventListener("online", handleChange);
 
-  // Cleanup on logout or component unmount
-  return () => {
-    disposed = true;
+    return () => {
+      disposed = true;
+      requestId.current += 1;
 
-    clearTimeout(refreshTimer);
+      clearTimeout(timer);
 
-    requestId.current += 1;
+      window.removeEventListener("focus", handleChange);
+      window.removeEventListener("online", handleChange);
 
-    window.removeEventListener("focus", handleChange);
-    window.removeEventListener("online", handleChange);
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
+  }, [userId, refresh]);
 
-    if (channel) {
-      void supabase.removeChannel(channel);
-    }
-  };
-}, [userId, refresh]);
-
-
-  // ========================================
-  // 2. AUTHENTICATED API REQUEST
-  // ========================================
-
-  async function request(method, id, body) {
+  async function request(resource, method, id, body) {
     if (mutationLock.current) return false;
 
     mutationLock.current = true;
+
     setBusy(true);
     setError("");
 
@@ -216,49 +168,35 @@ useEffect(() => {
       if (sessionError) throw sessionError;
 
       if (!session || session.user.id !== userId) {
-        throw new Error(
-          "Your session has expired. Please log in again."
-        );
+        throw new Error("Please log in again.");
       }
 
-      const url = id
-        ? `/api/tasks?id=${encodeURIComponent(id)}`
-        : "/api/tasks";
+      const url = `/api/${resource}` +
+        (id ? `?id=${encodeURIComponent(id)}` : "");
 
       const response = await fetch(url, {
         method,
-
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.access_token}`,
         },
-
-        body: body
-          ? JSON.stringify(body)
-          : undefined,
+        body: body ? JSON.stringify(body) : undefined,
       });
 
-      const result = await response
-        .json()
-        .catch(() => null);
+      const result = await response.json().catch(() => null);
 
       if (!response.ok || !result?.success) {
         throw new Error(
-          result?.error ||
-          `Request failed (${response.status}).`
+          result?.error || `Request failed (${response.status}).`
         );
       }
 
-      // Reload from the database after a successful write.
       await refresh();
 
       return true;
 
     } catch (err) {
-      setError(
-        err.message || "Something went wrong."
-      );
-
+      setError(err.message || "Something went wrong.");
       return false;
 
     } finally {
@@ -267,48 +205,41 @@ useEffect(() => {
     }
   }
 
-  // ========================================
-  // 3. CREATE TASK
-  // ========================================
-
-  function createTask(
-  title,
-  description = null,
-  dueDate = null
-) {
-  return request("POST", null, {
-    title,
-    description,
-    due_date: dueDate,
-  });
-}
-
-  // ========================================
-  // 4. UPDATE TASK
-  // ========================================
-
-  function updateTask(id, updates) {
-    return request("PATCH", id, updates);
-  }
-
-  // ========================================
-  // 5. DELETE TASK
-  // ========================================
-
-  function removeTask(id) {
-    return request("DELETE", id);
-  }
-
   return {
     tasks,
     history,
+    subjects,
     loading,
     busy,
     error,
     realtimeStatus,
     refresh,
-    createTask,
-    updateTask,
-    removeTask,
+
+    createTask: (
+      title,
+      description = null,
+      dueDate = null,
+      subjectId = null
+    ) => request("tasks", "POST", null, {
+      title,
+      description,
+      due_date: dueDate,
+      subject_id: subjectId,
+    }),
+
+    updateTask: (id, fields) =>
+      request("tasks", "PATCH", id, fields),
+
+    removeTask: id =>
+      request("tasks", "DELETE", id),
+
+    createSubject: (name, colour) =>
+      request("subjects", "POST", null, { name, colour }),
+
+    updateSubject: (id, fields) =>
+      request("subjects", "PATCH", id, fields),
+
+    removeSubject: id =>
+      request("subjects", "DELETE", id),
   };
 }
