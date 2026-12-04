@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@plugin "daisyui" {
+  themes: false;
+}
+
+@plugin "daisyui/theme" {
+  name: "taskbloom";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: #FFFFFF;
+  --color-base-200: #FAF9FE;
+  --color-base-300: #EDE9FE;
+  --color-base-content: #29253D;
+
+  --color-primary: #C4B5FD;
+  --color-primary-content: #39265F;
+
+  --color-secondary: #FDE68A;
+  --color-secondary-content: #574415;
+
+  --color-accent: #A78BFA;
+  --color-accent-content: #29253D;
+
+  --color-neutral: #29253D;
+  --color-neutral-content: #FFFFFF;
+
+  --color-info: #BFDBFE;
+  --color-info-content: #1E3A5F;
+
+  --color-success: #BBF7D0;
+  --color-success-content: #166534;
+
+  --color-warning: #FDE68A;
+  --color-warning-content: #78350F;
+
+  --color-error: #FECACA;
+  --color-error-content: #991B1B;
+
+  --radius-selector: 0.75rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+:root {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+}

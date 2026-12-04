@@ -1,0 +1,116 @@
+
+/* =========================
+   TASKBLOOM BUTTONS
+   ========================= */
+
+.btn-3d {
+  --button-shadow: #9c7ad7;
+
+  box-shadow: 0 4px 0 var(--button-shadow);
+
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.btn-3d:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 var(--button-shadow);
+}
+
+.btn-3d:not(:disabled):active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--button-shadow);
+}
+
+.btn-3d:disabled {
+  box-shadow: none;
+}
+
+.btn-3d-yellow {
+  --button-shadow: #d4b34e;
+}
+
+/* =========================
+   DASHBOARD CARDS
+   ========================= */
+
+.dashboard-card {
+  box-shadow: 0 4px 16px rgba(72, 48, 120, 0.045);
+
+  transition:
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.dashboard-card:hover {
+  box-shadow: 0 8px 24px rgba(72, 48, 120, 0.07);
+}
+
+/* =========================
+   STREAK BANNER
+   ========================= */
+
+.streak-banner {
+  background: linear-gradient(
+    115deg,
+    #fef3c7 0%,
+    #fde68a 100%
+  );
+
+  border: 1px solid #f1d878;
+
+  box-shadow: 0 4px 0 #ead17b;
+}
+
+.flame-icon {
+  animation: flame-float 3s ease-in-out infinite;
+}
+
+@keyframes flame-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* =========================
+   TASK LIST
+   ========================= */
+
+.task-row {
+  transition: background-color 150ms ease;
+}
+
+.task-row:hover {
+  background-color: #faf9fe;
+}
+
+.task-row:last-child {
+  border-bottom: none;
+}
+
+::selection {
+  background: #c4b5fd;
+  color: #29253d;
+}
+
+/* =========================
+   ACCESSIBILITY
+   ========================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-3d,
+  .dashboard-card,
+  .task-row {
+    transition: none;
+  }
+
+  .flame-icon {
+    animation: none;
+  }
+}
