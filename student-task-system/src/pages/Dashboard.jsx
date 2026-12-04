@@ -41,6 +41,7 @@ function Dashboard({ user, onLogout }) {
     loading,
     busy,
     error,
+    realtimeStatus,
     refresh,
     createTask,
     updateTask,
@@ -72,10 +73,12 @@ function Dashboard({ user, onLogout }) {
 
   const today = getDateKey();
 
-  const streak = history.filter(
-    (event) =>
-      getDateKey(event.completed_at) === today
-  ).length;
+const streak = tasks.filter(
+  (task) =>
+    task.completed &&
+    task.completed_at &&
+    getDateKey(task.completed_at) === today
+).length;
 
   const goal = 5;
 
@@ -286,6 +289,24 @@ function Dashboard({ user, onLogout }) {
 
         <div className="max-w-6xl mx-auto">
  
+          <div className="flex justify-end mb-4">
+  <div className="inline-flex items-center gap-2 text-xs font-semibold rounded-full bg-base-100 px-3 py-2 shadow-sm">
+    <span
+      className={`w-2 h-2 rounded-full ${
+        realtimeStatus === "SUBSCRIBED"
+          ? "bg-green-500 animate-pulse"
+          : "bg-amber-400"
+      }`}
+    />
+
+    {realtimeStatus === "SUBSCRIBED"
+      ? "Live sync"
+      : realtimeStatus === "CONNECTING"
+        ? "Connecting..."
+        : "Sync unavailable"}
+  </div>
+</div>
+
           {error && (
   <div
     className="alert alert-error mb-6"

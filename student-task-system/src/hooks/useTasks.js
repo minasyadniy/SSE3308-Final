@@ -38,6 +38,9 @@ export default function useTasks(userId) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  
+  const [realtimeStatus, setRealtimeStatus] =
+      useState("CONNECTING");
 
   const requestId = useRef(0);
   const mutationLock = useRef(false);
@@ -92,13 +95,106 @@ export default function useTasks(userId) {
     }
   }, [userId]);
 
-  useEffect(() => {
-    void refresh();
+  
+useEffect(() => {
+  let channel = null;
+  let disposed = false;
+  let refreshTimer = null;
 
-    return () => {
-      requestId.current += 1;
-    };
-  }, [refresh]);
+  // Initial database fetch
+  void refresh();
+
+  // Combine closely spaced database notifications
+  function handleChange() {
+    if (disposed) return;
+
+    clearTimeout(refreshTimer);
+
+    refreshTimer = setTimeout(() => {
+      if (!disposed) {
+        void refresh();
+      }
+    }, 100);
+  }
+
+  async function connectRealtime() {
+    try {
+      // Use the current authenticated session
+      await supabase.realtime.setAuth();
+
+      if (disposed) return;
+
+      channel = supabase
+        .channel(`tasks:${userId}`, {
+          config: {
+            private: true,
+          },
+        })
+
+        .on(
+          "broadcast",
+          {
+            event: "tasks_changed",
+          },
+          () => {
+            console.log("Task change received.");
+            handleChange();
+          }
+        )
+
+
+        .subscribe((status, err) => {
+          if (disposed) return;
+          setRealtimeStatus(status);
+
+          console.log("Realtime status:", status);
+
+          if (status === "SUBSCRIBED") {
+            console.log("TaskBloom Realtime connected.");
+
+            // Catch any changes missed while connecting
+            handleChange();
+          }
+
+          if (
+            status === "CHANNEL_ERROR" ||
+            status === "TIMED_OUT"
+          ) {
+            console.warn("Realtime connection issue:", err);
+          }
+        });
+
+    } catch (err) {
+      if (!disposed) {
+         setRealtimeStatus("CHANNEL_ERROR");
+        console.error("Realtime setup failed:", err);
+      }
+    }
+  }
+
+  void connectRealtime();
+
+  // Refresh when returning to the browser
+  window.addEventListener("focus", handleChange);
+  window.addEventListener("online", handleChange);
+
+  // Cleanup on logout or component unmount
+  return () => {
+    disposed = true;
+
+    clearTimeout(refreshTimer);
+
+    requestId.current += 1;
+
+    window.removeEventListener("focus", handleChange);
+    window.removeEventListener("online", handleChange);
+
+    if (channel) {
+      void supabase.removeChannel(channel);
+    }
+  };
+}, [userId, refresh]);
+
 
   // ========================================
   // 2. AUTHENTICATED API REQUEST
@@ -203,6 +299,7 @@ export default function useTasks(userId) {
     loading,
     busy,
     error,
+    realtimeStatus,
     refresh,
     createTask,
     updateTask,
