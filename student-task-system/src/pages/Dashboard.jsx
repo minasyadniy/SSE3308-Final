@@ -20,6 +20,11 @@ import {
 } from "lucide-react";
 
 import useTasks from "../hooks/useTasks";
+import useTheme from "../hooks/useTheme";
+import TaskCalendar from "../components/TaskCalendar";
+import WorkspaceSettings from "../components/WorkspaceSettings";
+import { Settings as SettingsIcon } from "lucide-react";
+import "../theme.css";
 import useStreaks from "../hooks/useStreaks";
 import StreakSummary from "../components/StreakSummary";
 import TaskDetails from "../components/TaskDetails";
@@ -63,7 +68,9 @@ const emptyTask = {
 
 export default function Dashboard({ user, onLogout }) {
   const studentName =
-    user.user_metadata?.full_name ||
+    (typeof user.user_metadata?.full_name === "string"
+      ? user.user_metadata.full_name.trim()
+      : "") ||
     user.email?.split("@")[0] ||
     "Student";
 
@@ -108,7 +115,29 @@ export default function Dashboard({ user, onLogout }) {
 
   const [confirmation, setConfirmation] = useState(null);
 
-  const goal = 5;
+  const savedTheme = ["light", "dark", "system"].includes(
+    user.user_metadata?.theme
+  ) ? user.user_metadata.theme : "light";
+
+  const savedGoal = Number(user.user_metadata?.daily_goal);
+
+  const preferences = {
+    theme: savedTheme,
+    goal: Number.isInteger(savedGoal) &&
+      savedGoal >= 1 && savedGoal <= 50
+        ? savedGoal
+        : 5,
+  };
+
+  const [previewTheme, setPreviewTheme] = useState(null);
+
+  useTheme(
+    view === "settings" && previewTheme
+      ? previewTheme
+      : preferences.theme
+  );
+
+  const goal = preferences.goal;
   const progress = Math.min(streak / goal * 100, 100);
 
   const completed = tasks.filter(task => task.completed).length;
@@ -126,11 +155,13 @@ export default function Dashboard({ user, onLogout }) {
     { id: "dashboard", name: "Dashboard", icon: LayoutDashboard },
     { id: "all", name: "All tasks", icon: ListTodo },
     { id: "upcoming", name: "Upcoming", icon: CalendarDays },
+    { id: "calendar", name: "Calendar", icon: CalendarDays },
     { id: "completed", name: "Completed", icon: CircleCheck },
     { id: "unassigned", name: "No folder", icon: Folder },
   ];
 
   function navigate(next) {
+    setPreviewTheme(null);
     setView(next);
     setFilter("all");
     setSearch("");
@@ -247,7 +278,8 @@ export default function Dashboard({ user, onLogout }) {
     }
   }
 
-  const pageTitle = selectedFolder?.name ||
+  const pageTitle = (view === "settings" ? "Settings" : null) ||
+    selectedFolder?.name ||
     navigation.find(item => item.id === view)?.name ||
     "All tasks";
 
@@ -374,6 +406,19 @@ export default function Dashboard({ user, onLogout }) {
         </nav>
 
         <div className="mt-auto pt-8">
+
+          <button
+            type="button"
+            onClick={() => navigate("settings")}
+            className={`flex items-center gap-3 w-full rounded-xl p-3 mb-4 text-sm ${
+              view === "settings"
+                ? "bg-primary/30 font-semibold"
+                : "hover:bg-base-200"
+            }`}
+          >
+            <SettingsIcon size={19} />
+            Settings
+          </button>
           <div className="flex items-center gap-3 mb-4">
             <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center font-bold text-primary-content">
               {studentName.charAt(0).toUpperCase()}
@@ -650,7 +695,38 @@ export default function Dashboard({ user, onLogout }) {
             </div>
           )}
 
+          {view === "calendar" && !loading && (
+            <TaskCalendar
+              tasks={tasks}
+              today={today}
+              busy={busy}
+              onEdit={openTask}
+              onAdd={(date) => {
+                openTask();
+                setTaskForm(old => ({
+                  ...old,
+                  due_date: date,
+                }));
+              }}
+            />
+          )}
+
+          {view === "settings" && (
+            <WorkspaceSettings
+              key={user.id}
+              user={user}
+              preferences={preferences}
+              onPreviewTheme={setPreviewTheme}
+              onSaved={(metadata) => {
+                if (metadata?.theme) {
+                  setPreviewTheme(metadata.theme);
+                }
+              }}
+            />
+          )}
+
           {/* Task list */}
+          {!["calendar", "settings"].includes(view) && (
           <section className="bg-base-100 rounded-3xl p-4 md:p-6 shadow-sm">
 
             <div className="flex items-center justify-between gap-2 mb-5">
@@ -772,6 +848,7 @@ export default function Dashboard({ user, onLogout }) {
               })}
             </div>
           </section>
+          )}
 
           <footer className="py-8 text-center text-xs opacity-40">
             TaskBloom. Grow at your own pace.

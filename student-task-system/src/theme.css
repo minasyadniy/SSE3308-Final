@@ -1,0 +1,64 @@
+html[data-theme][data-taskbloom-mode="dark"] {
+  color-scheme: dark;
+
+  --color-base-100: #262136;
+  --color-base-200: #191624;
+  --color-base-300: #393149;
+  --color-base-content: #F1EBFA;
+
+  --color-primary: #C4B5FD;
+  --color-primary-content: #39265F;
+
+  --color-secondary: #FDE68A;
+  --color-secondary-content: #4C3B1F;
+
+  --color-accent: #A78BFA;
+  --color-accent-content: #191624;
+
+  --color-neutral: #423951;
+  --color-neutral-content: #F1EBFA;
+
+  --color-info: #93C5FD;
+  --color-info-content: #172554;
+
+  --color-success: #86EFAC;
+  --color-success-content: #14532D;
+
+  --color-warning: #FDE68A;
+  --color-warning-content: #78350F;
+
+  --color-error: #FCA5A5;
+  --color-error-content: #7F1D1D;
+}
+
+html[data-taskbloom-mode="dark"] body {
+  background-color: #191624;
+  color: #F1EBFA;
+}
+
+html[data-taskbloom-mode="dark"] .btn-primary.btn-3d {
+  box-shadow: 0 4px 0 #7660AA;
+}
+
+html[data-taskbloom-mode="dark"] .btn-primary.btn-3d:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #7660AA;
+}
+
+html[data-taskbloom-mode="dark"] .input,
+html[data-taskbloom-mode="dark"] .textarea,
+html[data-taskbloom-mode="dark"] .select {
+  border-color: #514760;
+}
+
+html[data-taskbloom-mode="dark"] .modal-box {
+  background-color: #262136;
+}
+
+html[data-taskbloom-mode="dark"] .theme-option {
+  border-color: #514760;
+}
+
+html[data-taskbloom-mode="dark"] .theme-option.selected {
+  border-color: #C4B5FD;
+}
