@@ -271,11 +271,17 @@ useEffect(() => {
   // 3. CREATE TASK
   // ========================================
 
-  function createTask(title) {
-    return request("POST", null, {
-      title,
-    });
-  }
+  function createTask(
+  title,
+  description = null,
+  dueDate = null
+) {
+  return request("POST", null, {
+    title,
+    description,
+    due_date: dueDate,
+  });
+}
 
   // ========================================
   // 4. UPDATE TASK

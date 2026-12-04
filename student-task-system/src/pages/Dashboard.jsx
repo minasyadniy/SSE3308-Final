@@ -3,6 +3,7 @@ import { useState } from "react";
 import useTasks from "../hooks/useTasks";
 import useStreaks from "../hooks/useStreaks";
 import StreakSummary from "../components/StreakSummary";
+import TaskDetails from "../components/TaskDetails";
 
 import {
   Sprout,
@@ -52,6 +53,8 @@ function Dashboard({ user, onLogout }) {
   } = useTasks(user.id);
 
   const [taskName, setTaskName] = useState("");
+const [taskDescription, setTaskDescription] = useState("");
+const [dueDate, setDueDate] = useState("");
   const [editId, setEditId] = useState(null);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -75,6 +78,7 @@ function Dashboard({ user, onLogout }) {
   // ========================================
 
  const {
+  today,
   streak,
   dailyStreak,
   longestStreak,
@@ -110,31 +114,42 @@ function Dashboard({ user, onLogout }) {
   // ========================================
 
   async function saveTask(event) {
-    event.preventDefault();
+  event.preventDefault();
 
-    const title = taskName.trim();
+  const title = taskName.trim();
 
-    if (!title || busy) return;
+  if (!title || busy) return;
 
-    let success;
+  const description =
+    taskDescription.trim() || null;
 
-    if (editId) {
-      success = await updateTask(editId, {
-        title,
-      });
-    } else {
-      success = await createTask(title);
+  const deadline = dueDate || null;
 
-      if (success) {
-        setFilter("all");
-        setSearch("");
-      }
-    }
+  let success;
+
+  if (editId) {
+    success = await updateTask(editId, {
+      title,
+      description,
+      due_date: deadline,
+    });
+  } else {
+    success = await createTask(
+      title,
+      description,
+      deadline
+    );
 
     if (success) {
-      closeForm();
+      setFilter("all");
+      setSearch("");
     }
   }
+
+  if (success) {
+    closeForm();
+  }
+}
 
   // ========================================
   // COMPLETE OR UNCOMPLETE TASK
@@ -181,20 +196,24 @@ function Dashboard({ user, onLogout }) {
   // ========================================
 
   function editTask(task) {
-    setTaskName(task.title);
-    setEditId(task.id);
-    setShowForm(true);
-  }
+  setTaskName(task.title);
+  setTaskDescription(task.description || "");
+  setDueDate(task.due_date || "");
+  setEditId(task.id);
+  setShowForm(true);
+}
 
   // ========================================
   // CLOSE FORM
   // ========================================
 
   function closeForm() {
-    setTaskName("");
-    setEditId(null);
-    setShowForm(false);
-  }
+  setTaskName("");
+  setTaskDescription("");
+  setDueDate("");
+  setEditId(null);
+  setShowForm(false);
+}
 
   const navigation = [
     { label: "All tasks", value: "all", Icon: LayoutDashboard },
@@ -539,7 +558,14 @@ function Dashboard({ user, onLogout }) {
                             : ""
                         }`}
                       >
-                        {task.title}
+                        <span className="block">
+  {task.title}
+</span>
+
+<TaskDetails
+  task={task}
+  today={today}
+/>
                       </p>
 
                       <span className="text-xs opacity-50">
@@ -636,6 +662,75 @@ function Dashboard({ user, onLogout }) {
     {error}
   </div>
 )}
+
+          {/* Optional task description */}
+
+<div className="mt-4">
+  <label
+    htmlFor="task-description"
+    className="block text-sm font-semibold mb-2"
+  >
+    Description
+    <span className="font-normal opacity-50 ml-1">
+      (optional)
+    </span>
+  </label>
+
+  <textarea
+    id="task-description"
+    className="textarea w-full"
+    placeholder="Add some details about your task..."
+    rows={3}
+    maxLength={1000}
+    value={taskDescription}
+    onChange={(e) =>
+      setTaskDescription(e.target.value)
+    }
+    disabled={busy}
+  />
+
+  <p className="text-xs opacity-40 text-right mt-1">
+    {taskDescription.length}/1000
+  </p>
+</div>
+
+{/* Optional due date */}
+
+<div className="mt-4">
+  <label
+    htmlFor="task-due-date"
+    className="block text-sm font-semibold mb-2"
+  >
+    Due date
+    <span className="font-normal opacity-50 ml-1">
+      (optional)
+    </span>
+  </label>
+
+  <input
+    id="task-due-date"
+    type="date"
+    className="input w-full"
+    value={dueDate}
+    onChange={(e) => setDueDate(e.target.value)}
+    disabled={busy}
+  />
+
+  {dueDate && (
+    <button
+      type="button"
+      className="text-xs text-[#6D4CC3] font-semibold mt-2 cursor-pointer"
+      onClick={() => setDueDate("")}
+      disabled={busy}
+    >
+      Remove deadline
+    </button>
+  )}
+
+  <p className="text-xs opacity-50 mt-2">
+    Leave empty if this task has no deadline.
+  </p>
+</div>
 
               <div className="modal-action">
 

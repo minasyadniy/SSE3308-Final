@@ -1,18 +1,42 @@
 
 import { createServerClients } from "../server/supabase.js";
 
-const allowedMethods = [
-  "GET",
-  "POST",
-  "PATCH",
-  "DELETE",
-];
+const allowedMethods = ["GET", "POST", "PATCH", "DELETE"];
 
 function validTitle(title) {
   return (
     typeof title === "string" &&
     title.trim().length >= 1 &&
     title.trim().length <= 100
+  );
+}
+
+function validDescription(value) {
+  return (
+    value === null ||
+    (
+      typeof value === "string" &&
+      value.length <= 1000
+    )
+  );
+}
+
+function validDueDate(value) {
+  if (value === null) return true;
+
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    value.startsWith("0000-")
+  ) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00Z`);
+
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
   );
 }
 
@@ -32,12 +56,69 @@ function validBody(body) {
   );
 }
 
+// Validate and normalize task fields.
+function parseTaskFields(body, creating = false) {
+  const allowedFields = creating
+    ? ["title", "description", "due_date"]
+    : ["title", "description", "due_date", "completed"];
+
+  if (
+    !validBody(body) ||
+    Object.keys(body).some(
+      (key) => !allowedFields.includes(key)
+    )
+  ) {
+    throw new Error("Invalid task fields.");
+  }
+
+  const fields = {};
+
+  if (creating || Object.hasOwn(body, "title")) {
+    if (!validTitle(body.title)) {
+      throw new Error(
+        "Task title must contain 1–100 characters."
+      );
+    }
+
+    fields.title = body.title.trim();
+  }
+
+  if (Object.hasOwn(body, "description")) {
+    if (!validDescription(body.description)) {
+      throw new Error(
+        "Description must contain at most 1000 characters."
+      );
+    }
+
+    fields.description =
+      body.description?.trim() || null;
+  }
+
+  if (Object.hasOwn(body, "due_date")) {
+    if (!validDueDate(body.due_date)) {
+      throw new Error("Invalid due date.");
+    }
+
+    fields.due_date = body.due_date;
+  }
+
+  if (Object.hasOwn(body, "completed")) {
+    if (typeof body.completed !== "boolean") {
+      throw new Error("Invalid completion status.");
+    }
+
+    fields.completed = body.completed;
+  }
+
+  if (Object.keys(fields).length === 0) {
+    throw new Error("No valid fields provided.");
+  }
+
+  return fields;
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
-
-  // ========================================
-  // 1. VALIDATE HTTP METHOD
-  // ========================================
 
   if (!allowedMethods.includes(req.method)) {
     res.setHeader("Allow", allowedMethods.join(", "));
@@ -46,10 +127,6 @@ export default async function handler(req, res) {
       error: "Method not allowed.",
     });
   }
-
-  // ========================================
-  // 2. CHECK AUTHORIZATION HEADER
-  // ========================================
 
   const authorization = req.headers.authorization;
 
@@ -71,14 +148,10 @@ export default async function handler(req, res) {
   }
 
   try {
-    const {
-      authClient,
-      adminClient,
-    } = createServerClients();
+    const { authClient, adminClient } =
+      createServerClients();
 
-    // ======================================
-    // 3. VERIFY USER IDENTITY
-    // ======================================
+    // Verify authenticated user.
 
     const {
       data: { user },
@@ -93,12 +166,7 @@ export default async function handler(req, res) {
 
     const userId = user.id;
 
-    // Never accept user_id from the browser.
-    // Always use the verified user's ID.
-
-    // ======================================
-    // 4. READ TASKS
-    // ======================================
+    // READ TASKS
 
     if (req.method === "GET") {
       const { data, error } = await adminClient
@@ -117,30 +185,24 @@ export default async function handler(req, res) {
       });
     }
 
-    // ======================================
-    // 5. CREATE TASK
-    // ======================================
+    // CREATE TASK
 
     if (req.method === "POST") {
-      const body = req.body;
+      let fields;
 
-      if (
-        !validBody(body) ||
-        Object.keys(body).some(
-          (key) => key !== "title"
-        ) ||
-        !validTitle(body.title)
-      ) {
+      try {
+        fields = parseTaskFields(req.body, true);
+      } catch (error) {
         return res.status(400).json({
-          error: "Task title must contain 1–100 characters.",
+          error: error.message,
         });
       }
 
       const { data, error } = await adminClient
         .from("tasks")
         .insert({
+          ...fields,
           user_id: userId,
-          title: body.title.trim(),
           completed: false,
         })
         .select()
@@ -155,9 +217,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // ======================================
-    // 6. VALIDATE TASK ID
-    // ======================================
+    // VALIDATE TASK ID
 
     const taskId = req.query.id;
 
@@ -167,57 +227,22 @@ export default async function handler(req, res) {
       });
     }
 
-    // ======================================
-    // 7. UPDATE / TOGGLE TASK
-    // ======================================
+    // UPDATE TASK
 
     if (req.method === "PATCH") {
-      const body = req.body;
+      let fields;
 
-      if (
-        !validBody(body) ||
-        Object.keys(body).some(
-          (key) =>
-            key !== "title" &&
-            key !== "completed"
-        )
-      ) {
+      try {
+        fields = parseTaskFields(req.body);
+      } catch (error) {
         return res.status(400).json({
-          error: "Invalid update fields.",
-        });
-      }
-
-      const updates = {};
-
-      if (Object.hasOwn(body, "title")) {
-        if (!validTitle(body.title)) {
-          return res.status(400).json({
-            error: "Task title must contain 1–100 characters.",
-          });
-        }
-
-        updates.title = body.title.trim();
-      }
-
-      if (Object.hasOwn(body, "completed")) {
-        if (typeof body.completed !== "boolean") {
-          return res.status(400).json({
-            error: "Completion status must be true or false.",
-          });
-        }
-
-        updates.completed = body.completed;
-      }
-
-      if (Object.keys(updates).length === 0) {
-        return res.status(400).json({
-          error: "No valid update fields provided.",
+          error: error.message,
         });
       }
 
       const { data, error } = await adminClient
         .from("tasks")
-        .update(updates)
+        .update(fields)
         .eq("id", taskId)
         .eq("user_id", userId)
         .select()
@@ -238,9 +263,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // ======================================
-    // 8. DELETE TASK
-    // ======================================
+    // DELETE TASK
 
     if (req.method === "DELETE") {
       const { data, error } = await adminClient

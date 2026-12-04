@@ -147,6 +147,7 @@ export default function useStreaks(tasks, history) {
   );
 
   return {
+    today,
     streak,
     dailyStreak,
     longestStreak,
