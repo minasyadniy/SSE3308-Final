@@ -1,6 +1,9 @@
 
 import { useState } from "react";
 import useTasks from "../hooks/useTasks";
+import useStreaks from "../hooks/useStreaks";
+import StreakSummary from "../components/StreakSummary";
+
 import {
   Sprout,
   LayoutDashboard,
@@ -71,14 +74,12 @@ function Dashboard({ user, onLogout }) {
   // PERSISTENT TASK STREAK
   // ========================================
 
-  const today = getDateKey();
-
-const streak = tasks.filter(
-  (task) =>
-    task.completed &&
-    task.completed_at &&
-    getDateKey(task.completed_at) === today
-).length;
+ const {
+  streak,
+  dailyStreak,
+  longestStreak,
+  week,
+} = useStreaks(tasks, history);
 
   const goal = 5;
 
@@ -289,6 +290,11 @@ const streak = tasks.filter(
 
         <div className="max-w-6xl mx-auto">
  
+        <StreakSummary
+          dailyStreak={dailyStreak}
+          longestStreak={longestStreak}
+          week={week}
+        />  
           <div className="flex justify-end mb-4">
   <div className="inline-flex items-center gap-2 text-xs font-semibold rounded-full bg-base-100 px-3 py-2 shadow-sm">
     <span
