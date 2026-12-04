@@ -10,7 +10,7 @@ import Dashboard from "./pages/Dashboard";
 import "./App.css";
 
 function App() {
-  const [page, setPage] = useState("login");
+  const [page, setPage] = useState("register");
 
   const {
     user,
