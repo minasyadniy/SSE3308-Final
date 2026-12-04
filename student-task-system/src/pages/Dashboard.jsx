@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 
 import {
   Sprout,
@@ -21,8 +21,8 @@ import {
 
 import useTasks from "../hooks/useTasks";
 import useTheme from "../hooks/useTheme";
-import TaskCalendar from "../components/TaskCalendar";
-import WorkspaceSettings from "../components/WorkspaceSettings";
+
+
 import { Settings as SettingsIcon } from "lucide-react";
 import "../theme.css";
 import useStreaks from "../hooks/useStreaks";
@@ -30,6 +30,19 @@ import StreakSummary from "../components/StreakSummary";
 import TaskDetails from "../components/TaskDetails";
 
 import "../App.css";
+import "../refinements.css";
+
+import TaskToast from "../components/TaskToast";
+import WorkspaceSkeleton from "../components/WorkspaceSkeleton";
+import AccessibleModal from "../components/AccessibleModal";
+
+const TaskCalendar = lazy(
+  () => import("../components/TaskCalendar")
+);
+
+const WorkspaceSettings = lazy(
+  () => import("../components/WorkspaceSettings")
+);
 
 const colours = {
   lavender: {
@@ -114,6 +127,11 @@ export default function Dashboard({ user, onLogout }) {
   const [folderColour, setFolderColour] = useState("lavender");
 
   const [confirmation, setConfirmation] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  function notify(title, message = "") {
+    setToast({ title, message });
+  }
 
   const savedTheme = ["light", "dark", "system"].includes(
     user.user_metadata?.theme
@@ -131,11 +149,7 @@ export default function Dashboard({ user, onLogout }) {
 
   const [previewTheme, setPreviewTheme] = useState(null);
 
-  useTheme(
-    view === "settings" && previewTheme
-      ? previewTheme
-      : preferences.theme
-  );
+  useTheme(previewTheme ?? preferences.theme);
 
   const goal = preferences.goal;
   const progress = Math.min(streak / goal * 100, 100);
@@ -161,7 +175,6 @@ export default function Dashboard({ user, onLogout }) {
   ];
 
   function navigate(next) {
-    setPreviewTheme(null);
     setView(next);
     setFilter("all");
     setSearch("");
@@ -173,7 +186,7 @@ export default function Dashboard({ user, onLogout }) {
 
     if (
       view === "upcoming" &&
-      (task.completed || !task.due_date)
+      !task.due_date
     ) return false;
 
     if (view === "unassigned" && task.subject_id) return false;
@@ -237,9 +250,35 @@ export default function Dashboard({ user, onLogout }) {
         );
 
     if (success) {
+      notify(
+        taskId ? "Task updated!" : "Task created!",
+        taskId
+          ? "Your changes have been saved."
+          : "You're one step closer to your goal."
+      );
+
       setTaskModal(false);
       setFilter("all");
       setSearch("");
+    }
+  }
+
+  async function toggleTask(task) {
+    if (busy) return;
+
+    const success = await updateTask(task.id, {
+      completed: !task.completed,
+    });
+
+    if (success) {
+      notify(
+        task.completed
+          ? "Task reopened"
+          : "Task completed!",
+        task.completed
+          ? "Moved back to your pending tasks."
+          : "One more step towards your goal."
+      );
     }
   }
 
@@ -262,7 +301,14 @@ export default function Dashboard({ user, onLogout }) {
         })
       : await createSubject(folderName.trim(), folderColour);
 
-    if (success) setFolderModal(false);
+    if (success) {
+      notify(
+        folderId ? "Folder updated!" : "Folder created!",
+        "Your workspace is ready to organize."
+      );
+
+      setFolderModal(false);
+    }
   }
 
   async function confirmDelete() {
@@ -273,6 +319,15 @@ export default function Dashboard({ user, onLogout }) {
       : await removeTask(confirmation.id);
 
     if (success) {
+      notify(
+        confirmation.type === "folder"
+          ? "Folder deleted"
+          : "Task deleted",
+        confirmation.type === "folder"
+          ? "Its tasks have been moved to No folder."
+          : "The task has been removed."
+      );
+
       if (view === confirmation.id) navigate("dashboard");
       setConfirmation(null);
     }
@@ -284,7 +339,7 @@ export default function Dashboard({ user, onLogout }) {
     "All tasks";
 
   return (
-    <div className="min-h-screen bg-base-200">
+    <div className="taskbloom-workspace min-h-screen bg-base-200">
 
       {/* Mobile header */}
       <header className="lg:hidden sticky top-0 z-30 bg-base-100 border-b border-base-300 p-4 flex items-center gap-3">
@@ -444,9 +499,9 @@ export default function Dashboard({ user, onLogout }) {
 
       {/* Main workspace */}
       <main className="lg:ml-64 p-4 md:p-8">
-        <div className="max-w-6xl mx-auto">
+        <div className="taskbloom-page max-w-6xl mx-auto">
 
-          <div className="flex justify-between items-start gap-3 mb-6">
+          <div className="taskbloom-header flex justify-between items-start gap-3 mb-6">
             <div>
               <h2 className="text-2xl md:text-3xl font-bold break-words">
                 {view === "dashboard"
@@ -487,14 +542,9 @@ export default function Dashboard({ user, onLogout }) {
             </div>
           )}
 
-          {loading && (
-            <div className="flex gap-3 items-center mb-6">
-              <span className="loading loading-spinner" />
-              Loading workspace...
-            </div>
-          )}
+          {loading && <WorkspaceSkeleton />}
 
-          {view === "dashboard" && (
+          {view === "dashboard" && !loading && (
             <>
               {/* Main task streak */}
               <section className="rounded-3xl bg-[#FDE68A] p-6 mb-6 shadow-sm text-[#4C3B1F]">
@@ -574,7 +624,7 @@ export default function Dashboard({ user, onLogout }) {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                <div className="taskbloom-folders grid grid-cols-2 xl:grid-cols-4 gap-3">
 
                   {subjects.map(subject => {
                     const folderTasks = tasks.filter(
@@ -696,6 +746,7 @@ export default function Dashboard({ user, onLogout }) {
           )}
 
           {view === "calendar" && !loading && (
+            <Suspense fallback={<WorkspaceSkeleton />}>
             <TaskCalendar
               tasks={tasks}
               today={today}
@@ -709,13 +760,18 @@ export default function Dashboard({ user, onLogout }) {
                 }));
               }}
             />
+            </Suspense>
           )}
 
           {view === "settings" && (
+            <Suspense fallback={<WorkspaceSkeleton />}>
             <WorkspaceSettings
               key={user.id}
               user={user}
-              preferences={preferences}
+              preferences={{
+                ...preferences,
+                theme: previewTheme ?? preferences.theme,
+              }}
               onPreviewTheme={setPreviewTheme}
               onSaved={(metadata) => {
                 if (metadata?.theme) {
@@ -723,10 +779,11 @@ export default function Dashboard({ user, onLogout }) {
                 }
               }}
             />
+            </Suspense>
           )}
 
           {/* Task list */}
-          {!["calendar", "settings"].includes(view) && (
+          {!loading && !["calendar", "settings"].includes(view) && (
           <section className="bg-base-100 rounded-3xl p-4 md:p-6 shadow-sm">
 
             <div className="flex items-center justify-between gap-2 mb-5">
@@ -785,18 +842,20 @@ export default function Dashboard({ user, onLogout }) {
                 return (
                   <article
                     key={task.id}
-                    className="flex items-start gap-3 p-4 rounded-xl border border-base-300 hover:bg-base-200/50"
+                    className="taskbloom-task-row flex items-start gap-3 p-4 rounded-xl border border-base-300 hover:bg-base-200/50"
                   >
 
                     <input
                       type="checkbox"
-                      className="checkbox checkbox-primary mt-1"
+                      className="w-5 h-5 mt-1 shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                      style={{
+                        accentColor: "#8B5CF6",
+                        appearance: "auto",
+                      }}
                       checked={task.completed}
                       disabled={busy || loading}
                       aria-label={`Complete ${task.title}`}
-                      onChange={() => updateTask(task.id, {
-                        completed: !task.completed,
-                      })}
+                      onChange={() => toggleTask(task)}
                     />
 
                     <div className="flex-1 min-w-0">
@@ -857,10 +916,18 @@ export default function Dashboard({ user, onLogout }) {
         </div>
       </main>
 
+      <TaskToast
+        toast={toast}
+        onDismiss={setToast}
+      />
+
       {/* Task modal */}
       {taskModal && (
-        <div className="modal modal-open" role="dialog" aria-modal="true" aria-label="Task form">
-          <div className="modal-box rounded-3xl">
+        <AccessibleModal
+          label="Task form"
+          busy={busy}
+          onDismiss={() => setTaskModal(false)}
+        >
 
             <h3 className="font-bold text-xl mb-5">
               {taskId ? "Edit task" : "Add new task"}
@@ -982,14 +1049,16 @@ export default function Dashboard({ user, onLogout }) {
               </div>
 
             </form>
-          </div>
-        </div>
+        </AccessibleModal>
       )}
 
       {/* Subject folder modal */}
       {folderModal && (
-        <div className="modal modal-open" role="dialog" aria-modal="true" aria-label="Folder form">
-          <div className="modal-box rounded-3xl">
+        <AccessibleModal
+          label="Folder form"
+          busy={busy}
+          onDismiss={() => setFolderModal(false)}
+        >
 
             <div className="flex items-center gap-3 mb-5">
               <FolderPlus size={28} className="text-[#A78BFA]" />
@@ -1072,14 +1141,16 @@ export default function Dashboard({ user, onLogout }) {
               </div>
 
             </form>
-          </div>
-        </div>
+        </AccessibleModal>
       )}
 
       {/* Delete confirmation modal */}
       {confirmation && (
-        <div className="modal modal-open" role="dialog" aria-modal="true" aria-label="Confirm deletion">
-          <div className="modal-box rounded-3xl">
+        <AccessibleModal
+          label="Confirm deletion"
+          busy={busy}
+          onDismiss={() => setConfirmation(null)}
+        >
 
             <div className="w-12 h-12 bg-red-100 text-red-600 rounded-xl flex items-center justify-center mb-4">
               <Trash2 />
@@ -1124,8 +1195,7 @@ export default function Dashboard({ user, onLogout }) {
               </button>
 
             </div>
-          </div>
-        </div>
+        </AccessibleModal>
       )}
 
     </div>

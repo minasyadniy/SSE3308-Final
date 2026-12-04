@@ -74,6 +74,43 @@ export default function WorkspaceSettings({
 
   const [error, setError] = useState("");
 
+  async function changeTheme(nextTheme) {
+    if (saving || resetting || nextTheme === theme) return;
+
+    const previousTheme = theme;
+
+    setError("");
+    setMessage("");
+
+    setTheme(nextTheme);
+    onPreviewTheme(nextTheme);
+    setSaving(true);
+
+    try {
+      const { error: themeError } =
+        await supabase.auth.updateUser({
+          data: {
+            theme: nextTheme,
+          },
+        });
+
+      if (themeError) throw themeError;
+
+      setMessage("Appearance saved.");
+
+    } catch (err) {
+      setTheme(previousTheme);
+      onPreviewTheme(previousTheme);
+
+      setError(
+        err.message || "Unable to save theme."
+      );
+
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function saveSettings(event) {
     event.preventDefault();
 
@@ -286,10 +323,7 @@ export default function WorkspaceSettings({
                 type="button"
                 disabled={saving}
                 aria-pressed={theme === option.id}
-                onClick={() => {
-                  setTheme(option.id);
-                  onPreviewTheme(option.id);
-                }}
+                onClick={() => changeTheme(option.id)}
                 className={`
                   theme-option rounded-2xl border-2
                   p-2 md:p-3 text-center
@@ -351,7 +385,7 @@ export default function WorkspaceSettings({
 
           <p className="text-xs opacity-50 mt-4">
             System mode follows your device's appearance.
-            Save changes to remember your selection.
+            Your appearance preference is saved automatically.
           </p>
 
         </section>

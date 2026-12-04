@@ -34,7 +34,8 @@ export default function TaskDetails({ task, today }) {
       .slice(0, 10);
 
     if (task.completed) {
-      label = `Due ${formattedDate}`;
+      label = "Completed";
+      deadlineStyle = "bg-green-100 text-green-700";
     } else if (dueDate < today) {
       label = "Overdue";
       deadlineStyle =
