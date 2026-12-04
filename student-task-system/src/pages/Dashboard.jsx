@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import useTasks from "../hooks/useTasks";
 import {
   Sprout,
   LayoutDashboard,
@@ -18,37 +19,33 @@ import {
 
 import "../App.css";
 
-const initialTasks = [
-  { id: "1", title: "Complete web development lab", completed: true },
-  { id: "2", title: "Review lecture notes", completed: true },
-  { id: "3", title: "Read database chapter", completed: true },
-  { id: "4", title: "Prepare presentation slides", completed: false },
-  { id: "5", title: "Submit weekly assignment", completed: false },
-];
 
-function getToday() {
+function getDateKey(value = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kuala_Lumpur",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date());
+  }).format(new Date(value));
 }
-
 
 function Dashboard({ user, onLogout }) {
   const studentName =
     user?.user_metadata?.full_name ||
     user?.email?.split("@")[0] ||
-    "Student";  const [data, setData] = useState(() => ({
-    tasks: initialTasks,
-    history: initialTasks
-      .filter((task) => task.completed)
-      .map((task) => ({
-        taskId: task.id,
-        date: getToday(),
-      })),
-  }));
+    "Student";
+
+  const {
+    tasks,
+    history,
+    loading,
+    busy,
+    error,
+    refresh,
+    createTask,
+    updateTask,
+    removeTask,
+  } = useTasks(user.id);
 
   const [taskName, setTaskName] = useState("");
   const [editId, setEditId] = useState(null);
@@ -56,18 +53,40 @@ function Dashboard({ user, onLogout }) {
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
 
-  const { tasks, history } = data;
+  // ========================================
+  // TASK STATISTICS
+  // ========================================
 
   const totalTasks = tasks.length;
-  const completedTasks = tasks.filter((task) => task.completed).length;
-  const pendingTasks = totalTasks - completedTasks;
+
+  const completedTasks = tasks.filter(
+    (task) => task.completed
+  ).length;
+
+  const pendingTasks =
+    totalTasks - completedTasks;
+
+  // ========================================
+  // PERSISTENT TASK STREAK
+  // ========================================
+
+  const today = getDateKey();
 
   const streak = history.filter(
-    (event) => event.date === getToday()
+    (event) =>
+      getDateKey(event.completed_at) === today
   ).length;
 
   const goal = 5;
-  const progress = Math.min((streak / goal) * 100, 100);
+
+  const progress = Math.min(
+    (streak / goal) * 100,
+    100
+  );
+
+  // ========================================
+  // TASK SEARCH AND FILTERING
+  // ========================================
 
   const filteredTasks = tasks.filter((task) => {
     const matchesSearch = task.title
@@ -82,83 +101,90 @@ function Dashboard({ user, onLogout }) {
     return matchesSearch && matchesFilter;
   });
 
-  function saveTask(event) {
+  // ========================================
+  // CREATE OR EDIT TASK
+  // ========================================
+
+  async function saveTask(event) {
     event.preventDefault();
 
     const title = taskName.trim();
-    if (!title) return;
+
+    if (!title || busy) return;
+
+    let success;
 
     if (editId) {
-      setData((previous) => ({
-        ...previous,
-        tasks: previous.tasks.map((task) =>
-          task.id === editId ? { ...task, title } : task
-        ),
-      }));
-    } else {
-      const newTask = {
-        id: crypto.randomUUID(),
+      success = await updateTask(editId, {
         title,
-        completed: false,
-      };
+      });
+    } else {
+      success = await createTask(title);
 
-      setData((previous) => ({
-        ...previous,
-        tasks: [...previous.tasks, newTask],
-      }));
-
-      setFilter("all");
-      setSearch("");
+      if (success) {
+        setFilter("all");
+        setSearch("");
+      }
     }
 
-    closeForm();
+    if (success) {
+      closeForm();
+    }
   }
 
-  function toggleTask(id) {
-    const today = getToday();
+  // ========================================
+  // COMPLETE OR UNCOMPLETE TASK
+  // ========================================
 
-    setData((previous) => {
-      const task = previous.tasks.find((item) => item.id === id);
+  async function toggleTask(id) {
+    if (busy) return;
 
-      if (!task) return previous;
+    const task = tasks.find(
+      (item) => item.id === id
+    );
 
-      const completed = !task.completed;
+    if (!task) return;
 
-      const alreadyCounted = previous.history.some(
-        (event) => event.taskId === id
-      );
-
-      return {
-        tasks: previous.tasks.map((item) =>
-          item.id === id ? { ...item, completed } : item
-        ),
-
-        history:
-          completed && !alreadyCounted
-            ? [...previous.history, { taskId: id, date: today }]
-            : previous.history,
-      };
+    await updateTask(id, {
+      completed: !task.completed,
     });
   }
 
-  function deleteTask(id) {
-    if (!window.confirm("Are you sure you want to delete this task?")) {
+  // ========================================
+  // DELETE TASK
+  // ========================================
+
+  async function deleteTask(id) {
+    if (busy) return;
+
+    if (
+      !window.confirm(
+        "Are you sure you want to delete this task?"
+      )
+    ) {
       return;
     }
 
-    setData((previous) => ({
-      ...previous,
-      tasks: previous.tasks.filter((task) => task.id !== id),
-    }));
+    const success = await removeTask(id);
 
-    if (editId === id) closeForm();
+    if (success && editId === id) {
+      closeForm();
+    }
   }
+
+  // ========================================
+  // OPEN EDIT FORM
+  // ========================================
 
   function editTask(task) {
     setTaskName(task.title);
     setEditId(task.id);
     setShowForm(true);
   }
+
+  // ========================================
+  // CLOSE FORM
+  // ========================================
 
   function closeForm() {
     setTaskName("");
@@ -259,7 +285,34 @@ function Dashboard({ user, onLogout }) {
       <main className="flex-1 min-w-0 p-5 md:p-10">
 
         <div className="max-w-6xl mx-auto">
+ 
+          {error && (
+  <div
+    className="alert alert-error mb-6"
+    role="alert"
+  >
+    <span>{error}</span>
 
+    <button
+      type="button"
+      className="btn btn-sm btn-ghost"
+      onClick={refresh}
+      disabled={busy}
+    >
+      Refresh
+    </button>
+  </div>
+)}
+
+{loading && (
+  <div className="flex items-center gap-3 mb-6">
+    <span className="loading loading-spinner text-accent" />
+
+    <p className="text-sm opacity-60">
+      Loading your workspace...
+    </p>
+  </div>
+)}
           <header className="mb-8">
 
           <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
@@ -382,6 +435,7 @@ function Dashboard({ user, onLogout }) {
 
               <button
                 className="btn btn-primary btn-3d"
+                disabled={busy || loading}
                 onClick={() => {
                   setEditId(null);
                   setTaskName("");
@@ -443,6 +497,7 @@ function Dashboard({ user, onLogout }) {
                       type="checkbox"
                       className="checkbox checkbox-primary"
                       checked={task.completed}
+                       disabled={busy || loading}
                       onChange={() => toggleTask(task.id)}
                       aria-label={`Mark ${task.title} ${
                         task.completed ? "pending" : "completed"
@@ -467,6 +522,7 @@ function Dashboard({ user, onLogout }) {
 
                     <button
                       className="btn btn-ghost btn-sm btn-square"
+                       disabled={busy || loading}
                       onClick={() => editTask(task)}
                       aria-label={`Edit ${task.title}`}
                     >
@@ -475,6 +531,7 @@ function Dashboard({ user, onLogout }) {
 
                     <button
                       className="btn btn-ghost btn-sm btn-square text-error-content"
+                       disabled={busy || loading}
                       onClick={() => deleteTask(task.id)}
                       aria-label={`Delete ${task.title}`}
                     >
@@ -484,7 +541,7 @@ function Dashboard({ user, onLogout }) {
                   </div>
                 ))}
 
-                {filteredTasks.length === 0 && (
+                {!loading && !error && filteredTasks.length === 0 && (
                   <div className="text-center py-14">
 
                     <ListTodo size={42} className="mx-auto mb-4 opacity-30" />
@@ -547,6 +604,12 @@ function Dashboard({ user, onLogout }) {
                 autoFocus
               />
 
+            {error && (
+  <div className="alert alert-error text-sm mt-4" role="alert">
+    {error}
+  </div>
+)}
+
               <div className="modal-action">
 
                 <button
@@ -558,12 +621,19 @@ function Dashboard({ user, onLogout }) {
                 </button>
 
                 <button
-                  type="submit"
-                  className="btn btn-primary btn-3d"
-                  disabled={!taskName.trim()}
-                >
-                  {editId ? "Save changes" : "Add task"}
-                </button>
+        type="submit"
+          className="btn btn-primary btn-3d"
+          disabled={busy || !taskName.trim()}
+          >
+          {busy ? (
+          <>
+         <span className="loading loading-spinner loading-sm" />
+          Saving...
+          </>
+  ) : (
+    editId ? "Save changes" : "Add task"
+  )}
+</button>
 
               </div>
 
