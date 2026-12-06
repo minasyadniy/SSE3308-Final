@@ -288,15 +288,30 @@ ALTER TABLE ONLY "public"."tasks"
 
 
 
-CREATE POLICY "Students can read their own completion history" ON "public"."task_completion_events" FOR SELECT TO "authenticated" USING ((( SELECT "auth"."uid"() AS "uid") = "user_id"));
+CREATE POLICY "Students can read their own completion history" 
+ON "public"."task_completion_events" 
+FOR SELECT TO "authenticated" 
+USING (
+    (( SELECT "auth"."uid"() AS "uid") = "user_id")
+);
 
 
 
-CREATE POLICY "Students can read their own tasks" ON "public"."tasks" FOR SELECT TO "authenticated" USING ((( SELECT "auth"."uid"() AS "uid") = "user_id"));
+CREATE POLICY "Students can read their own tasks" 
+ON "public"."tasks" 
+FOR SELECT TO "authenticated" 
+USING (
+    (( SELECT "auth"."uid"() AS "uid") = "user_id")
+);
 
 
 
-CREATE POLICY "Students read their own subjects" ON "public"."subjects" FOR SELECT TO "authenticated" USING ((( SELECT "auth"."uid"() AS "uid") = "user_id"));
+CREATE POLICY "Students read their own subjects" 
+ON "public"."subjects" 
+FOR SELECT TO "authenticated" 
+USING (
+    (( SELECT "auth"."uid"() AS "uid") = "user_id")
+);
 
 
 
